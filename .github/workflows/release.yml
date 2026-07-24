@@ -1,0 +1,69 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+  id-token: write
+
+jobs:
+  release:
+    name: Semantic Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./
+        with:
+          node-version: '20'
+          python-version: '3.12'
+          install-python-deps: 'false'
+
+      - name: Verify commit messages
+        run: npx commitlint --from ${{ github.event.before }} --to HEAD --verbose || true
+
+      - name: Semantic Release
+        id: release
+        uses: cycjimmy/semantic-release-action@v4
+        with:
+          branches: |
+            [
+              'main'
+            ]
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish to npm
+        if: steps.release.outputs.released == 'true'
+        run: |
+          if [ -f "package.json" ]; then
+            echo "//registry.npmjs.org/:_authToken=${{ secrets.NPM_TOKEN }}" > .npmrc
+            npm publish --access public || echo "No publish config in package.json"
+            rm -f .npmrc
+          fi
+
+      - name: Publish to PyPI
+        if: steps.release.outputs.released == 'true'
+        run: |
+          if [ -f "setup.py" ] || [ -f "pyproject.toml" ]; then
+            pip install build twine
+            python -m build
+            twine upload dist/* -u __token__ -p "${{ secrets.PYPI_API_TOKEN }}" || echo "PyPI publish skipped"
+          fi
+
+      - name: Notify on release
+        if: steps.release.outputs.released == 'true'
+        run: |
+          echo "Released version: ${{ steps.release.outputs.new_release_version }}"
+          echo "Release notes: ${{ steps.release.outputs.new_release_notes }}"

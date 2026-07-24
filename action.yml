@@ -1,0 +1,81 @@
+name: 'Setup Environment'
+description: 'Set up Node.js and Python with caching and dependency installation'
+branding:
+  icon: 'package'
+  color: 'blue'
+
+inputs:
+  node-version:
+    description: 'Node.js version to install'
+    required: false
+    default: '20'
+  python-version:
+    description: 'Python version to install'
+    required: false
+    default: '3.12'
+  working-directory:
+    description: 'Working directory for dependency installation'
+    required: false
+    default: '.'
+  install-node-deps:
+    description: 'Install Node.js dependencies (npm ci)'
+    required: false
+    default: 'true'
+  install-python-deps:
+    description: 'Install Python dependencies (pip install)'
+    required: false
+    default: 'true'
+  python-dependency-file:
+    description: 'Python dependency file (requirements.txt, pyproject.toml, etc.)'
+    required: false
+    default: 'requirements.txt'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: 'npm'
+        cache-dependency-path: '${{ inputs.working-directory }}/package-lock.json'
+
+    - name: Setup Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+        cache: 'pip'
+        cache-dependency-path: |
+          ${{ inputs.working-directory }}/${{ inputs.python-dependency-file }}
+
+    - name: Cache Node.js modules
+      uses: actions/cache@v4
+      id: npm-cache
+      with:
+        path: ${{ inputs.working-directory }}/node_modules
+        key: ${{ runner.os }}-node-${{ inputs.node-version }}-${{ hashFiles(format('{0}/package-lock.json', inputs.working-directory)) }}
+        restore-keys: |
+          ${{ runner.os }}-node-${{ inputs.node-version }}-
+
+    - name: Cache pip packages
+      uses: actions/cache@v4
+      id: pip-cache
+      with:
+        path: ~/.cache/pip
+        key: ${{ runner.os }}-pip-${{ inputs.python-version }}-${{ hashFiles(format('{0}/{1}', inputs.working-directory, inputs.python-dependency-file)) }}
+        restore-keys: |
+          ${{ runner.os }}-pip-${{ inputs.python-version }}-
+
+    - name: Install Node.js dependencies
+      if: inputs.install-node-deps == 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: npm ci --prefer-offline
+
+    - name: Install Python dependencies
+      if: inputs.install-python-deps == 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r ${{ inputs.python-dependency-file }}
