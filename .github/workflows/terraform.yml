@@ -158,7 +158,7 @@ jobs:
           -backend-config="region=${{ env.AWS_REGION }}"
 
       - name: Download plan
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: terraform-plan
           path: ${{ env.TF_DIR }}
